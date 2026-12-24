@@ -1,7 +1,34 @@
+use std::fs;
 use std::io;
+use std::path::Path;
+use std::process;
 
 use tasks::command::{Command, parse_command};
 use tasks::model::TaskList;
+use tasks::store::{from_text, to_text};
+
+const FILE: &str = "tasks.txt";
+
+fn load() -> TaskList {
+    if !Path::new(FILE).exists() {
+        return TaskList::new(); // first start: no file yet
+    }
+    let Ok(text) = fs::read_to_string(FILE) else {
+        eprintln!("I can't read {}.", FILE);
+        process::exit(1);
+    };
+    let Some(list) = from_text(&text) else {
+        eprintln!("{} is damaged. Fix it or delete it.", FILE);
+        process::exit(1);
+    };
+    list
+}
+
+fn save(list: &TaskList) {
+    if let Err(error) = fs::write(FILE, to_text(list)) {
+        eprintln!("Could not save: {}", error);
+    }
+}
 
 fn ask(prompt: &str) -> String {
     println!("{}", prompt);
@@ -34,7 +61,7 @@ fn print_tasks(list: &TaskList) {
 }
 
 fn main() {
-    let mut list = TaskList::new();
+    let mut list = load();
     println!("tasks 📝 Type 'help' to see the commands.");
 
     loop {
@@ -46,11 +73,13 @@ fn main() {
         match command {
             Command::Add { title, priority } => {
                 let id = list.add(&title, priority);
+                save(&list);
                 println!("Added task #{}", id);
             }
             Command::List => print_tasks(&list),
             Command::Done(id) => {
                 if list.done(id) {
+                    save(&list);
                     println!("Task #{} is done ✅", id);
                 } else {
                     println!("There is no task #{}", id);
@@ -58,6 +87,7 @@ fn main() {
             }
             Command::Remove(id) => {
                 if list.remove(id) {
+                    save(&list);
                     println!("Removed task #{} ", id);
                 } else {
                     println!("There is no task #{}", id);
@@ -65,6 +95,7 @@ fn main() {
             }
             Command::Start(id) => {
                 if list.start(id) {
+                    save(&list);
                     println!("Task #{} is now in progress ⏳", id);
                 } else {
                     println!("There is no task #{}", id);

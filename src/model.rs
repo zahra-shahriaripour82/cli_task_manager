@@ -31,6 +31,25 @@ pub enum Status {
     Doing,
 }
 
+impl Status {
+    pub fn parse(text: &str) -> Option<Status> {
+        match text {
+            "todo" => Some(Status::Todo),
+            "done" => Some(Status::Done),
+            "doing" => Some(Status::Doing),
+            _ => None,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Status::Todo => "todo",
+            Status::Done => "done",
+            Status::Doing => "doing",
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Task {
     pub id: u32,
@@ -122,6 +141,19 @@ impl TaskList {
 
     pub fn tasks(&self) -> &[Task] {
         &self.tasks // a read-only view of all tasks
+    }
+
+    pub fn next_id(&self) -> u32 {
+        self.next_id
+    }
+
+    pub fn from_parts(tasks: Vec<Task>, next_id: u32) -> Option<TaskList> {
+        for task in &tasks {
+            if task.id >= next_id {
+                return None; // this id would be used twice!
+            }
+        }
+        Some(TaskList { tasks, next_id })
     }
 }
 
