@@ -17,52 +17,22 @@ pub fn to_text(list: &TaskList) -> String {
 }
 
 pub fn from_text(text: &str) -> Option<TaskList> {
-    let Some((first_line, rest)) = text.split_once('\n') else {
-        return None;
-    };
-    let Ok(next_id) = first_line.trim().parse::<u32>() else {
-        return None;
-    };
+    let (first_line, rest) = text.split_once('\n')?;
+    let next_id = first_line.trim().parse::<u32>().ok()?;
     let mut tasks = Vec::new();
     for line in rest.lines() {
-        let Some(task) = parse_task(line) else {
-            return None;
-        };
-        tasks.push(task);
+        tasks.push(parse_task(line)?);
     }
     TaskList::from_parts(tasks, next_id)
 }
 
 fn parse_task(line: &str) -> Option<Task> {
-    // line = "1|todo|high|Buy milk"
-    let Some((id_text, rest)) = line.split_once('|') else {
-        return None;
-    };
-    let Some((status_text, rest)) = rest.split_once('|') else {
-        return None;
-    };
-    let Some((priority_text, title)) = rest.split_once('|') else {
-        return None;
-    };
-
-    let Ok(id) = id_text.parse::<u32>() else {
-        return None;
-    };
-    let Some(status) = Status::parse(status_text) else {
-        return None;
-    };
-    let Some(priority) = Priority::parse(priority_text) else {
-        return None;
-    };
-
-    let Some(status) = Status::parse(status_text) else {
-        return None;
-    };
-
-    let Some(priority) = Priority::parse(priority_text) else {
-        return None;
-    };
-
+    let (id_text, rest) = line.split_once('|')?;
+    let (status_text, rest) = rest.split_once('|')?;
+    let (priority_text, title) = rest.split_once('|')?;
+    let id = id_text.parse::<u32>().ok()?;
+    let status = Status::parse(status_text)?;
+    let priority = Priority::parse(priority_text)?;
     Some(Task {
         id,
         title: title.to_string(),
