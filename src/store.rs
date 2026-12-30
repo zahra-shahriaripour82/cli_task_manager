@@ -1,4 +1,18 @@
 use crate::model::{Priority, Status, Task, TaskList};
+use std::num::ParseIntError;
+use thiserror::Error;
+
+#[derive(Debug, PartialEq, Error)]
+pub enum StoreError {
+    #[error("missing first line")]
+    MissingFirstLine,
+    #[error("bad next id")]
+    BadNextId(#[from] ParseIntError),
+    #[error("damaged line: {0}")]
+    DamagedLine(usize),
+    #[error("wrong next id")]
+    WrongNextId,
+}
 
 pub fn to_text(list: &TaskList) -> String {
     let mut text = format!("{}\n", list.next_id());
@@ -16,14 +30,17 @@ pub fn to_text(list: &TaskList) -> String {
     text
 }
 
-pub fn from_text(text: &str) -> Option<TaskList> {
-    let (first_line, rest) = text.split_once('\n')?;
-    let next_id = first_line.trim().parse::<u32>().ok()?;
+pub fn from_text(text: &str) -> Result<TaskList, StoreError> {
+    let (first_line, rest) = text.split_once('\n').ok_or(StoreError::MissingFirstLine)?;
+    let next_id = first_line.trim().parse::<u32>()?;
     let mut tasks = Vec::new();
+    let mut line_number = 1;
     for line in rest.lines() {
-        tasks.push(parse_task(line)?);
+        line_number += 1;
+        let task = parse_task(line).ok_or(StoreError::DamagedLine(line_number))?;
+        tasks.push(task);
     }
-    TaskList::from_parts(tasks, next_id)
+    TaskList::from_parts(tasks, next_id).ok_or(StoreError::WrongNextId)
 }
 
 fn parse_task(line: &str) -> Option<Task> {
@@ -40,6 +57,11 @@ fn parse_task(line: &str) -> Option<Task> {
         status,
     })
 }
+
+// 1	there's no first line	MissingFirstLine	nothing
+// 2	the first line isn't a number	BadNextId	the ParseIntError, with #[from]
+// 3	a task line is damaged	DamagedLine	the line number
+// 4	a task has an id that should still be free	WrongNextId	nothing
 
 #[cfg(test)]
 mod tests {
@@ -64,7 +86,7 @@ mod tests {
     #[test]
     fn save_then_load_gives_the_same_tasks() {
         let list = sample();
-        let Some(loaded) = from_text(&to_text(&list)) else {
+        let Ok(loaded) = from_text(&to_text(&list)) else {
             panic!("the text should load");
         };
         assert_eq!(loaded.tasks(), list.tasks());
@@ -75,7 +97,7 @@ mod tests {
     fn a_title_can_contain_the_separator() {
         let mut list = TaskList::new();
         list.add("tea | coffee", Priority::Low);
-        let Some(loaded) = from_text(&to_text(&list)) else {
+        let Ok(loaded) = from_text(&to_text(&list)) else {
             panic!("the text should load");
         };
         assert_eq!(loaded.tasks()[0].title, "tea | coffee");
@@ -85,17 +107,23 @@ mod tests {
     fn removed_ids_stay_unused_after_loading() {
         let mut list = sample();
         list.remove(2);
-        let Some(mut loaded) = from_text(&to_text(&list)) else {
+        let Ok(mut loaded) = from_text(&to_text(&list)) else {
             panic!("the text should load");
         };
         assert_eq!(loaded.add("Walk", Priority::Low), 3);
     }
 
     #[test]
-    fn damaged_text_is_none() {
-        assert!(from_text("").is_none());
-        assert!(from_text("hello\n").is_none());
-        assert!(from_text("3\n1|todo|high\n").is_none());
-        assert!(from_text("3\n1|maybe|high|Buy milk\n").is_none());
+    fn damaged_text_gives_the_reason() {
+        assert_eq!(from_text(""), Err(StoreError::MissingFirstLine));
+        assert!(from_text("hello\n").is_err());
+        assert_eq!(
+            from_text("3\n1|todo|high|Buy milk\n2|maybe|high|Learn Rust\n"),
+            Err(StoreError::DamagedLine(3))
+        );
+        assert_eq!(
+            from_text("1\n1|todo|high|Buy milk\n"),
+            Err(StoreError::WrongNextId)
+        );
     }
 }

@@ -89,7 +89,7 @@ impl Task {
         )
     }
 }
-
+#[derive(Debug, PartialEq)]
 pub struct TaskList {
     tasks: Vec<Task>, // private!
     next_id: u32,     // private!

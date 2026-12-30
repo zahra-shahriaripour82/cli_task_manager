@@ -1,7 +1,8 @@
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::process;
+
+use anyhow::Context;
 
 use tasks::command::{Command, parse_command};
 use tasks::model::TaskList;
@@ -9,19 +10,13 @@ use tasks::store::{from_text, to_text};
 
 const FILE: &str = "tasks.txt";
 
-fn load() -> TaskList {
+fn load() -> anyhow::Result<TaskList> {
     if !Path::new(FILE).exists() {
-        return TaskList::new(); // first start: no file yet
+        return Ok(TaskList::new());
     }
-    let Ok(text) = fs::read_to_string(FILE) else {
-        eprintln!("I can't read {}.", FILE);
-        process::exit(1);
-    };
-    let Some(list) = from_text(&text) else {
-        eprintln!("{} is damaged. Fix it or delete it.", FILE);
-        process::exit(1);
-    };
-    list
+    let text = fs::read_to_string(FILE).context("I can't read tasks.txt")?;
+    let list = from_text(&text).context("tasks.txt is damaged. Fix it or delete it.")?;
+    Ok(list)
 }
 
 fn save(list: &TaskList) {
@@ -43,6 +38,7 @@ fn print_help() {
     println!("Commands:");
     println!("  add <low|medium|high> <title>   add a task (l, m, h also work)");
     println!("  list                            show all tasks");
+    println!("  start <id>                      start working on a task");
     println!("  done <id>                       mark a task as done");
     println!("  remove <id>                     delete a task");
     println!("  help                            show this help");
@@ -55,13 +51,12 @@ fn print_tasks(list: &TaskList) {
         return;
     }
     for task in list.tasks() {
-        // each task is a &Task (a borrow)
         println!("{}", task.describe());
     }
 }
 
-fn main() {
-    let mut list = load();
+fn main() -> anyhow::Result<()> {
+    let mut list = load()?;
     println!("tasks 📝 Type 'help' to see the commands.");
 
     loop {
@@ -77,6 +72,14 @@ fn main() {
                 println!("Added task #{}", id);
             }
             Command::List => print_tasks(&list),
+            Command::Start(id) => {
+                if list.start(id) {
+                    save(&list);
+                    println!("Task #{} started 🏃", id);
+                } else {
+                    println!("There is no task #{}", id);
+                }
+            }
             Command::Done(id) => {
                 if list.done(id) {
                     save(&list);
@@ -88,23 +91,15 @@ fn main() {
             Command::Remove(id) => {
                 if list.remove(id) {
                     save(&list);
-                    println!("Removed task #{} ", id);
+                    println!("Removed task #{}", id);
                 } else {
                     println!("There is no task #{}", id);
                 }
             }
-            Command::Start(id) => {
-                if list.start(id) {
-                    save(&list);
-                    println!("Task #{} is now in progress ⏳", id);
-                } else {
-                    println!("There is no task #{}", id);
-                }
-            }
-
             Command::Help => print_help(),
             Command::Quit => break,
         }
     }
     println!("Bye! 👋");
+    Ok(())
 }
